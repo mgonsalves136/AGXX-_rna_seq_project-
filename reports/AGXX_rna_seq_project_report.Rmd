@@ -29,8 +29,106 @@ mkdir fastqc_results
 ##fastqc ../data/raw_data/*.fastq.gz -o fastqc/ --threads 4
 
 ```
+##BOWTIE: Mapping paired end cDNA reads to S.aureus genome
 
 
+##Made directory called reference_genome and added S.aureus USA300_TCH1516, complete genome
+##also added GFF annotation to see labels of the genome
+##then downloaded it onto HPC
+```{bash, eval=FALSE}
+ wget https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/017/085/GCA_000017085.1_ASM1708v1/GCA_000017085.1_ASM1708v1_genomic.fna.gz
+wget https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/017/085/GCA_000017085.1_ASM1708v1/GCA_000017085.1_ASM1708v1_genomic.gff.gz
+
+```
+##Unzipped the files
+```{bash, eval=FALSE}
+gunzip *.gz
+```
+##The files had 3 sequences :Accession, Description, Main bacterial chromosome,and 2 plasmids
+
+#Paper stated they used CP000730 chromosome so extracted that one to map only against the chromosome
+```{bash, eval=FALSE}
+awk '/^>/{keep=($0 ~ /^>CP000730\.1/)} keep' \
+GCA_000017085.1_ASM1708v1_genomic.fna \
+> CP000730.fasta
+
+#then check annotation
+
+grep "^##sequence-region" GCA_000017085.1_ASM1708v1_genomic.gff
+```
+##did the same for GFF file so counting annotation matches reference 
+```{bash, eval=FALSE}
+awk '
+/^##sequence-region/ {
+    if ($0 ~ /^##sequence-region CP000730[.]1 /) print
+    next
+}
+/^#/ {print; next}
+$1=="CP000730.1" {print}
+' GCA_000017085.1_ASM1708v1_genomic.gff > CP000730.gff
+
+grep "^##sequence-region" CP000730.gff
+```
+##So after grep command only see cp000730
+
+##load Bowtie and samtools
+```{bash, eval=FALSE}
+module load bowtie2/2.5.4
+module load samtools/1.23.1
+```
+##Create index files that Bowtie2 needs to map sequence reads 
+```{bash, eval=FALSE}
+bowtie2-build CP000730.fasta CP000730_index
+
+#check output 
+ls -lh CP000730_index*
+```
+##mapping FASTQ files:
+#made scripts folder and BAM output folder
+```{bash, eval=FALSE}
+mkdir -p scripts
+mkdir -p results/bam
+mkdir -p results/logs
+```
+#create a nano and write out the code to map the FASTQ files to the chromosome
+```{bash, eval=FALSE}
+nano scripts/mapping.sh
+
+#!/bin/bash -l
+SBATCH --job-name=RNA_mapping
+#SBATCH --output=/scratch/users/%u/AppliedBioinfoProject/results/%j.out
+#SBATCH -p msc_appbio
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --time=04:00:00
+#SBATCH --mem=12G
 
 
+module load bowtie2/2.5.4
+module load samtools/1.23.1
+
+for sample in ERR2713020 ERR2713021 ERR2713022 ERR2713023 ERR2713024 ERR2713025
+do
+
+    bowtie2 -x reference_genome/CP000730_index \
+        -1 raw_data/${sample}_1.fastq.gz \
+        -2 raw_data/${sample}_2.fastq.gz \
+        2> results/${sample}_mapping.log | \
+    samtools sort -o results/${sample}.bam
+
+done
+```
+##then ran the nano
+```{bash, eval=FALSE}
+ sbatch scripts/mapping.sh
+```
+##then check results to see overall alignment rates across the six samples
+```{bash, eval=FALSE}
+for f in results/*_mapping.log; do
+    echo "===== $f ====="
+    tail -n 3 "$f"
+done
+```
+#then pushed onto GitHub
 
