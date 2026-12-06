@@ -42,7 +42,7 @@ The counts data for the BAM files was created using the featureCounts program. T
 
 
 ### Files 
-- Counts file in 
+The counts file, counts.txt, and a file summarising the counts data, counts.txt.summary, is available in results/counts_results. 
 
 
 ## Genes classified into regulons 
