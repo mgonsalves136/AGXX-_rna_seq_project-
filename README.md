@@ -30,22 +30,19 @@ The mapping script is available in `scripts/mapping.sh`. Bowtie2 alignment logs 
 E0F
 
 ## Differential expression analysis 
-
+Differential expression analysis was performed between control and AGXX-treated samples across three biological replicates per group. 
 
 ### Software 
-- featureCounts program in subread package 
-- 
+- featureCounts program v2.0.6 in subread package 
+- Bioconductor DESeq2 package (v1.52.0) in R (v4.6.1). 
 
 ### Workflow 
-The counts data for the BAM files was created using the featureCounts program. This file was then cleaned in R. The DeSeq2 package was then used to create 
-
-
+The counts data for paired-end reads in BAM files was created using the featureCounts program in bash. This file was then cleaned in R. The DeSeq2 package was then used for differential expression analysis. 
 
 ### Files 
 The counts file, counts.txt, and a file summarising the counts data, counts.txt.summary, is available in results/counts_results. 
 
 
-## Genes classified into regulons 
 
 
 
