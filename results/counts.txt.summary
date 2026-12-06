@@ -1,0 +1,15 @@
+Status	../results/bam/ERR2713020.bam	../results/bam/ERR2713021.bam	../results/bam/ERR2713022.bam	../results/bam/ERR2713023.bam	../results/bam/ERR2713024.bam	../results/bam/ERR2713025.bam
+Assigned	6271951	6301889	6441138	6023620	3446789	8253577
+Unassigned_Unmapped	579078	571215	705605	607929	1197159	2046322
+Unassigned_Read_Type	0	0	0	0	0	0
+Unassigned_Singleton	0	0	0	0	0	0
+Unassigned_MappingQuality	0	0	0	0	0	0
+Unassigned_Chimera	0	0	0	0	0	0
+Unassigned_FragmentLength	0	0	0	0	0	0
+Unassigned_Duplicate	0	0	0	0	0	0
+Unassigned_MultiMapping	0	0	0	0	0	0
+Unassigned_Secondary	0	0	0	0	0	0
+Unassigned_NonSplit	0	0	0	0	0	0
+Unassigned_NoFeatures	1088891	1167803	1227333	2058512	1515949	3417123
+Unassigned_Overlapping_Length	0	0	0	0	0	0
+Unassigned_Ambiguity	316164	272198	243397	371500	216859	560804
