@@ -142,40 +142,41 @@ featureCounts -p --countReadPairs  -a ../data/reference_genome/CP000730.gff -t C
 ```
 
 
-
-##Differential expression analysis 
+## Differential expression analysis 
 ```{r}
 #Cleaned counts file 
 counts <- read.csv("~/Desktop/applied_bioinfo_git/AGXX-_rna_seq_project-/results/counts_results/counts.txt", sep = "\t", comment.char = "#", row.names = 1)
 counts <- counts[, 6:11]
 colnames(counts) <- c("ERR2713020", "ERR2713021", "ERR2713022", "ERR2713023", "ERR2713024", "ERR2713025")
-
-##Specified which samples are the controls and treatment for subsequent differential expression analysis 
+```
+##Specified which samples are the controls and treatment for subsequent differential expression analysis
+```{r}
 samples <- data.frame(theSample = factor(rep(c("AGXX", "Control"), each= 3), levels = c("Control", "AGXX")), row.names = colnames(counts))
-
-
-## Prepared and performed differential expression analysis 
+```
+##Prepared and performed differential expression analysis 
+```{r}
 library(DESeq2)
 ds <- DESeqDataSetFromMatrix(countData = counts, colData = samples, design = ~ theSample)
 colnames(ds) <- colnames(counts)
 ds<- DESeq(ds)
 
 ds_res <- results(ds)
-
-##Added signal intensity value (A-value) and signal intensity ratio (M-value) to de_res as per paper directions. 
+```
+Added signal intensity value (A-value) and signal intensity ratio (M-value) to de_res as per paper directions. 
+```{r}
 ds_res_df <- as.data.frame(ds_res)
 ds_res_df$A_value <- log2(ds_res_df$baseMean)
 ds_res_df$M_value <- ds_res_df$log2FoldChange
-
+```
 ##Evaluated differential expression data using an adjusted p-value cut-off of P ≤ 0.05 and a signal intensity ratio (M-value) cut-off of ≥ 0.6 or ≤ - 0.6 as per paper instructions
+```{r}
 sig <- ds_res[ which(ds_res$padj <= 0.05 & (ds_res$log2FoldChange <= -0.6 | ds_res$log2FoldChange >= 0.6)), ]
-
+```
 ##Ordered de_res based on adjusted p-value and M-value
+```{r}
 ds_res_ordered <- ds_res_df[order(ds_res_df$padj, -abs(ds_res_df$M_value)), ]
 View(ds_res_ordered)
-
 ```
-
 ##Classification of genes into regulons
 ```{r}
 
