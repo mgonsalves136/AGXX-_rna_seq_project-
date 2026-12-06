@@ -28,3 +28,7 @@ The mapping script is available in `scripts/mapping.sh`. Bowtie2 alignment logs 
 | ERR2713024 | 79.78% |
 | ERR2713025 | 84.13% |
 E0F
+
+##Differential expression analysis 
+
+
