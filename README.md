@@ -29,6 +29,23 @@ The mapping script is available in `scripts/mapping.sh`. Bowtie2 alignment logs 
 | ERR2713025 | 84.13% |
 E0F
 
-##Differential expression analysis 
+## Differential expression analysis 
+
+
+### Software 
+- featureCounts program in subread package 
+- 
+
+### Workflow 
+The counts data for the BAM files was created using the featureCounts program. This file was then cleaned in R. The DeSeq2 package was then used to create 
+
+
+
+### Files 
+- Counts file in 
+
+
+## Genes classified into regulons 
+
 
 
