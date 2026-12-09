@@ -145,7 +145,7 @@ featureCounts -p --countReadPairs  -a ../data/reference_genome/CP000730.gff -t C
 ## Differential expression analysis 
 ```{r}
 #Cleaned counts file 
-counts <- read.csv("~/Desktop/applied_bioinfo_git/AGXX-_rna_seq_project-/results/counts_results/counts.txt", sep = "\t", comment.char = "#", row.names = 1)
+counts <- read.csv(here("results", "counts_results", "counts.txt"),sep = "\t",comment.char = "#",row.names = 1 )
 counts <- counts[, 6:11]
 colnames(counts) <- c("ERR2713020", "ERR2713021", "ERR2713022", "ERR2713023", "ERR2713024", "ERR2713025")
 ```
@@ -162,11 +162,11 @@ ds<- DESeq(ds)
 
 ds_res <- results(ds)
 ```
-Added signal intensity value (A-value) and signal intensity ratio (M-value) to de_res as per paper directions. 
+##Added signal intensity value (A-value) and signal intensity ratio (M-value) to de_res as per paper directions. 
 ```{r}
 ds_res_df <- as.data.frame(ds_res)
-ds_res_df$A_value <- log2(ds_res_df$baseMean)
-ds_res_df$M_value <- ds_res_df$log2FoldChange
+ds_res_df$`A-value` <- log2(ds_res_df$`baseMean`)
+ds_res_df$`M-value` <- ds_res_df$log2FoldChange
 ```
 ##Evaluated differential expression data using an adjusted p-value cut-off of P ≤ 0.05 and a signal intensity ratio (M-value) cut-off of ≥ 0.6 or ≤ - 0.6 as per paper instructions
 ```{r}
@@ -174,11 +174,301 @@ sig <- ds_res[ which(ds_res$padj <= 0.05 & (ds_res$log2FoldChange <= -0.6 | ds_r
 ```
 ##Ordered de_res based on adjusted p-value and M-value
 ```{r}
-ds_res_ordered <- ds_res_df[order(ds_res_df$padj, -abs(ds_res_df$M_value)), ]
+ds_res_ordered <- ds_res_df[order(ds_res_df$padj, -abs(ds_res_df$`M-value`)), ]
 View(ds_res_ordered)
+
+##Renamed columns to match their table
+ds_res_ordered <- ds_res_ordered%>%
+  rename(
+    `Base mean` = baseMean,
+    `Wald statistic`= stat,
+    `P-value` = pvalue,
+    `Adjusted P-value` = padj
+  )
+
+write.csv(ds_res_ordered, file = "~/Desktop/applied_bioinfo_git/AGXX-_rna_seq_project-/results/differential_expression_results/deseq2_results.csv", row.names = TRUE)
 ```
 ##Classification of genes into regulons
 ```{r}
+library(readxl)
+library(here)
 
+##Imported orthologue table and gene_specific_info tables from AureoWiki  
+ortho_table <- read_excel(here("data", "gene_information", "orthologue_table.xlsx"))
+gene_specific_info <- read_excel(here("data", "gene_information", "gene_specific_info.xlsx"))
+
+##Imported their table 1 supplementary data
+agxx_table1_supp <- read_excel(here("data", "agxx_study_data", "AGXX_table_s1.xlsx"), col_names = TRUE)
+colnames(agxx_table1_supp) <- as.character(unlist(agxx_table1_supp[1, ]))
+agxx_table1_supp <- agxx_table1_supp[-1, ]
+View(agxx_table1_supp)
+
+
+##Renamed column names in gene_specific_info to match column names in agxx_table1_supp
+gene_specific_info <- gene_specific_info %>%
+  distinct(`pan locus tag`, .keep_all = TRUE) %>%
+  rename(
+    `COL-numbers` = `locus tag`,
+    `Gene symbol` = `pan gene symbol`,
+    Function      = product,
+    Operon        = operon,
+    Regulon       = regulator
+  )
+
+##Mapped ortho_table to gene_specific_info by SAUPAN; then merged gene_specific_info to ds_res_ordered
+results_annotated <- ds_res_ordered %>%
+  as.data.frame() %>%
+  rownames_to_column("USA300-numbers") %>%
+  left_join(ortho_table, by = c("USA300-numbers" = "USA300_TCH1516"), na_matches = "never") %>%
+  left_join(gene_specific_info, by = c("pan ID" = "pan locus tag"), na_matches = "never") %>%
+  select(`USA300-numbers`, `COL-numbers`, `Gene symbol`, Operon, Regulon, Function, everything(), -`pan ID`)
+View(results_annotated)
+
+##Merge them for comparison 
+comparison <- results_annotated %>%
+  left_join(
+    agxx_table1_supp,
+    by = "USA300-numbers",
+    suffix = c("_mine", "_AGXX")
+  )
+
+View(comparison)
+
+##col-numbers differences
+##col-numbers differences before 
+col_diff_before <- comparison %>%
+  filter(
+    `COL-numbers_mine` != `COL-numbers_AGXX` |
+    is.na(`COL-numbers_mine`) != is.na(`COL-numbers_AGXX`)
+  ) %>%
+  select(`USA300-numbers`, `COL-numbers_mine`, `COL-numbers_AGXX`)
+
+View(col_diff_before)
+
+## correcting comparison by replaced NAs with - to match agxx_table1_supp
+comparison <- comparison %>%
+  mutate(
+    `COL-numbers_mine` = replace_na(`COL-numbers_mine`, "-"),
+    `COL-numbers_AGXX` = replace_na(`COL-numbers_AGXX`, "-")
+  )
+
+## col-numbers differences after (only 3 extra COL-numbers compared to AGXX study as there's been updates in pangenome IDs for these col-numbers 
+col_diff_after <- comparison %>%
+  filter(`COL-numbers_mine` != `COL-numbers_AGXX`) %>%
+  mutate(
+    Difference = case_when(
+      `COL-numbers_mine` == "-" ~ "Missing mine",
+      `COL-numbers_AGXX` == "-" ~ "Missing AGXX",
+      TRUE ~ "Different"
+    )
+  ) %>%
+  select(`USA300-numbers`, `COL-numbers_mine`, `COL-numbers_AGXX`, Difference)
+View(col_diff_after)
+
+results_annotated <- results_annotated %>%
+  mutate(
+    `COL-numbers` = ifelse(
+      `USA300-numbers` %in% comparison$`USA300-numbers` & is.na(`COL-numbers`),
+      "-",
+      `COL-numbers`
+    )
+  )
+
+View(results_annotated)
+
+
+##gene symbol differences 
+gene_symbol_diff <- comparison %>%
+  filter(
+    `Gene symbol_mine` != `Gene symbol_AGXX` |
+    is.na(`Gene symbol_mine`) != is.na(`Gene symbol_AGXX`)
+  ) %>%
+  mutate(
+    Difference = case_when(
+      is.na(`Gene symbol_mine`) ~ "Missing mine",
+      is.na(`Gene symbol_AGXX`) ~ "Missing AGXX",
+      TRUE ~ "Different"
+    )
+  ) %>%
+  select(
+    `USA300-numbers`,
+    `COL-numbers_mine`,
+    `Gene symbol_mine`,
+    `Gene symbol_AGXX`,
+    Difference
+  )
+
+View(gene_symbol_diff)
+
+
+##function differences
+function_diff <- comparison %>%
+  filter(
+    Function_mine != Function_AGXX |
+    is.na(Function_mine) != is.na(Function_AGXX)
+  ) %>%
+  select(`USA300-numbers`,`COL-numbers_mine`,Function_mine,Function_AGXX
+  )
+View(function_diff)
+
+##operon differences
+## Create lookup table
+lookup <- setNames(
+  ifelse(
+    gene_specific_info$`Gene symbol` == "-",
+    gene_specific_info$`COL-numbers`,
+    gene_specific_info$`Gene symbol`
+  ),
+  gene_specific_info$`COL-numbers`
+)
+
+## Correct operons
+comparison <- comparison %>%
+  mutate(
+    Operon_mine = str_replace_all(
+      Operon_mine,
+      paste0("(", paste(names(lookup), collapse = "|"), ")"),
+      function(x) paste0(lookup[x], " ")
+    ),
+    Operon_mine = if_else(
+      grepl("No polycistronic", Operon_mine),
+      lookup[`COL-numbers_mine`],
+      Operon_mine %>%
+        str_remove(" \\(MicrobesOnline\\)") %>%
+        str_replace_all("[<>]", " ") %>%
+        str_squish()
+    )
+  )
+
+## Compare corrected operons with AGXX
+operon_diff <- comparison %>%
+  filter(
+    Operon_mine != Operon_AGXX |
+    is.na(Operon_mine) != is.na(Operon_AGXX)
+  ) %>%
+  select(
+    `USA300-numbers`,
+    `COL-numbers_mine`,
+    Operon_mine,
+    Operon_AGXX
+  )
+
+View(operon_diff)
+
+##regulon differences 
+regulon_diff <- comparison %>%
+  filter(
+    Regulon_mine != Regulon_AGXX |
+    is.na(Regulon_mine) != is.na(Regulon_AGXX)
+  ) %>%
+  select(
+    `USA300-numbers`,
+    `COL-numbers_mine`,
+    Regulon_mine,
+    Regulon_AGXX
+  )
+View(regulon_diff)
+
+library(dplyr)
+library(stringr)
+
+comparison <- comparison %>%
+  mutate(
+    # 1. Replace every SACOL ID using your existing named 'lookup' vector
+    Regulon_mine = str_replace_all(
+      Regulon_mine,
+      paste0("(", paste(names(lookup), collapse = "|"), ")"),
+      function(x) lookup[x]
+    ),
+    # 2. Remove "*1", "(act)", "(rep)", and extra spaces
+    Regulon_mine = Regulon_mine %>%
+      str_remove_all("\\*\\d+|\\((act|rep)\\)") %>%
+      str_squish(),
+    # 3. Capitalize the first letter directly with stringr (e.g., "sigB" -> "SigB")
+    Regulon_mine = str_replace(Regulon_mine, "^([a-z])", toupper)
+  )
+
+
+install.packages("writexl")
+
+writexl::write_xlsx(
+  results_annotated,
+  path = "~/Desktop/Introduction to applied bioinformatics/Coursework 1/results_annotated.xlsx"
+)
+
+
+##gene_info_usa <- read_excel("/Users/marie/Desktop/Introduction to applied bioinformatics/Coursework 1/data/gene_information/gene_specific_info_NA.xlsx")
+##gene_info_mader <- read_excel("/Users/marie/Desktop/Introduction to applied bioinformatics/Coursework 1/data/gene_information/gene_specific_info_mader.xlsx")
+
+
+
+```
+
+
+
+
+```{r}
+library(rvest)
+library(dplyr)
+library(purrr)
+library(stringr)
+library(tibble)
+
+get_genes <- function(regulator, url) {
+
+  page <- read_html(url)
+
+  ids <- page %>%
+    html_elements("a") %>%
+    html_text2() %>%
+    str_extract("USA300HOU_[0-9]+") %>%
+    na.omit() %>%
+    unique()
+
+  tibble(
+    regulator = regulator,
+    gene_id = ids
+  )
+}
+
+all_regulon_genes <- map2_dfr(
+  regulons$regulator,
+  regulons$url,
+  get_genes
+)
+
+comparison <- comparison %>%
+  left_join(
+    all_regulon_genes %>%
+      rename(Regulon_mine = regulator),
+    by = c("USA300-numbers" = "gene_id")
+  )
+
+```
+
+
+
+```{r}
+library(dplyr)
+
+# 1. Read the GFF file using built-in base R
+gff_raw <- read.delim("~/Desktop/ncbi_dataset/data/GCF_000017085.1/genomic.gff", 
+                      comment.char = "#", header = FALSE, stringsAsFactors = FALSE)
+
+# 2. Build the exact ncbi_genes data frame you wanted
+ncbi_genes <- gff_raw %>%
+  filter(V3 == "gene") %>%
+  transmute(
+    seqnames = V1,
+    start = V4,
+    end = V5,
+    gene = ifelse(grepl("gene=", V9), sub(".*gene=([^;]+).*", "\\1", V9), NA),
+    locus_tag = sub(".*locus_tag=([^;]+).*", "\\1", V9)
+  )
+
+# Check the first few rows
+head(ncbi_genes)
+
+View(ncbi_genes)
 ```
 
