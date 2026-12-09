@@ -40,7 +40,8 @@ Differential expression analysis was performed between control and AGXX-treated 
 The counts data for paired-end reads in BAM files was created using the featureCounts program in bash. This file was then cleaned in R. The DeSeq2 package was then used for differential expression analysis. 
 
 ### Files 
-The counts file, counts.txt, and a file summarising the counts data, counts.txt.summary, is available in results/counts_results. 
+-  The counts file, `counts.txt`, and a file summarising the counts data, `counts.txt.summary`, is available in `results/counts_results`.
+-  The differential expression analysis results are available in `results/differential_expression_results`. 
 
 
 
