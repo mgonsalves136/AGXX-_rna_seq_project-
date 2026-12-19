@@ -43,7 +43,8 @@ The counts data for paired-end reads in BAM files was created using the featureC
 -  The counts file, `counts.txt`, and a file summarising the counts data, `counts.txt.summary`, is available in `results/counts_results`.
 -  The differential expression analysis results are available in `results/differential_expression_results`. 
 
-
+## Gene annotation 
+Genes from differential expression analysis were annotated using multiple sources. This included using AureioWiki (a manually curated database containing information on genes and proteins of S.aureus strains). 
 
 
 
