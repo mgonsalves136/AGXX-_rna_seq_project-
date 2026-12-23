@@ -46,5 +46,55 @@ The counts data for paired-end reads in BAM files was created using the featureC
 ## Gene annotation 
 Genes from differential expression analysis were annotated using multiple sources. This included using AureioWiki (a manually curated database containing information on genes and proteins of S.aureus strains). 
 
+## Figure preparation
 
+Two figures were created in R to visualise differential expression results and illustrate the transcriptomic response to AGXX® exposure. Figure 2 uses `AGXX_table_s1.xlsx`, while Figure 3 uses `deseq2_results_annotated.xlsx`.
+
+### Software
+
+- R 4.6.1 for data processing and visualisation.
+- tidyverse (including ggplot2 and dplyr) and readxl for data handling and plotting in Figure 2.
+- ggrepel for gene label placement in Figure 2.
+- WeightedTreemaps 0.1.4 for the weighted Voronoi treemap in Figure 3.
+
+### Input data
+
+- `data/agxx_study_data/AGXX_table_s1.xlsx` – Source data for Figure 2.
+- `results/differential_expression_results/deseq2_results_annotated.xlsx` – Annotated DESeq2 results used for Figure 3.
+
+### Workflow
+
+**Figure 2 – MA plot**
+
+Figure 2 presents the relationship between mean expression (A-value) and log₂ fold change (M-value). The plot highlights selected significantly differentially expressed genes and their associated regulatory groups. Gene labels identify selected genes of interest.
+
+**Figure 3 – Weighted Voronoi treemap**
+
+Figure 3 visualises expression changes across annotated regulons. The area of each cell represents the absolute magnitude of log₂ fold change, while its colour indicates the direction and magnitude of expression change. Red represents upregulation and blue represents downregulation.
+
+The accompanying summary and audit files document the annotations and decisions used in preparing the treemap.
+
+### Files
+
+All figure-related files are stored in `results/figures/`.
+
+**Figures**
+
+- `Figure2_MAplot.png` – MA plot in PNG format.
+- `Figure2_MAplot.pdf` – MA plot in PDF format.
+- `figure3_RWeightedTreemaps.png` – Weighted Voronoi treemap in PNG format.
+- `figure3_RWeightedTreemaps.pdf` – Weighted Voronoi treemap in PDF format.
+
+**Figure documentation**
+
+- `Figure 2.docx` – Figure 2 and its accompanying legend.
+- `Figure 3.docx` – Figure 3 and its accompanying legend.
+
+**Supporting files**
+
+- `audit_focus_review.csv` – Supporting review file for selected annotations.
+- `audit_highAbsM_review.csv` – Supporting review file for entries with large absolute M-values.
+- `regulon_resolution_audit_R.csv` – Record of regulon annotation decisions.
+- `regulon_summary_R.csv` – Summary of regulon annotations.
+- `treemap_deg_table_R.csv` – Data table associated with the treemap.
 
