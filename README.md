@@ -44,7 +44,21 @@ The counts data for paired-end reads in BAM files was created using the featureC
 -  The differential expression analysis results are available in `results/differential_expression_results`. 
 
 ## Gene annotation 
-Genes from differential expression analysis were annotated using multiple sources. This included using AureioWiki (a manually curated database containing information on genes and proteins of S.aureus strains). 
+Genes from differential expression analysis were annotated using multiple sources. This included using the reference genome file (CP000730.gff) for gene symbol and function annotation, and the RegPrecise database and Mäder et al., (2016) data for operon and regulon annotation. In addition to this, AureoWiki was used for SACOL annotation and for orthologue mapping. 
+
+### Sources 
+- CP000730.gff file 
+- RegPrecise database (v3.2)
+- Mäder et al., (2016) paper
+- AureoWiki
+
+### Workflow 
+Gene symbol and function annotations were derived from `reference_genome/CP000730.gff` file and organised. Operon and regulon annotations were derived from the reference strain - Staphylococcus aureus subsp. aureus N315 - in the RegPrecise database and organised. Also, operon and regulon annotations were derived from the Mäder et al., (2016) paper and organised. The RegPrecise and Mäder annotations were combined and operons and regulons were extracted. Gene symbol, COL-numbers (from AureoWiki), function, operon and regulon annotations were joined with results obtained from differential expression analysis. 
+
+
+### Files 
+- The annotated differential expression results `deseq2_results_annotated.xlsx` is available in `results/differential_expression_results`. 
+
 
 ## Figure preparation
 
