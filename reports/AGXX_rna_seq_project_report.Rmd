@@ -134,7 +134,7 @@ done
 
 
 
-##Made counts file for paired-end reads in BAM files
+## Made counts file for paired-end reads in BAM files
 ```{bash}
 
 featureCounts -p --countReadPairs  -a ../reference_genome/CP000730.gff -t CDS -g locus_tag -o ../results/counts_results/counts.txt ../results/bam/*.bam
@@ -145,15 +145,16 @@ featureCounts -p --countReadPairs  -a ../reference_genome/CP000730.gff -t CDS -g
 ## Differential expression analysis 
 ```{r}
 #Cleaned counts file 
+library(here)
 counts <- read.csv(here("results", "counts_results", "counts.txt"),sep = "\t",comment.char = "#",row.names = 1 )
 counts <- counts[, 6:11]
 colnames(counts) <- c("ERR2713020", "ERR2713021", "ERR2713022", "ERR2713023", "ERR2713024", "ERR2713025")
 ```
-##Specified which samples are the controls and treatment for subsequent differential expression analysis
+Specified which samples are the controls and treatment for subsequent differential expression analysis
 ```{r}
 samples <- data.frame(theSample = factor(rep(c("AGXX", "Control"), each= 3), levels = c("Control", "AGXX")), row.names = colnames(counts))
 ```
-##Prepared and performed differential expression analysis 
+Prepared and performed differential expression analysis 
 ```{r}
 library(DESeq2)
 ds <- DESeqDataSetFromMatrix(countData = counts, colData = samples, design = ~ theSample)
@@ -162,630 +163,499 @@ ds<- DESeq(ds)
 
 ds_res <- results(ds)
 ```
-##Added signal intensity value (A-value) and signal intensity ratio (M-value) to de_res as per paper directions. 
+Added signal intensity value (A-value) and signal intensity ratio (M-value) to de_res as per paper directions  
 ```{r}
 ds_res_df <- as.data.frame(ds_res)
 ds_res_df$`A-value` <- log2(ds_res_df$`baseMean`)
 ds_res_df$`M-value` <- ds_res_df$log2FoldChange
 ```
-##Evaluated differential expression data using an adjusted p-value cut-off of P ≤ 0.05 and a signal intensity ratio (M-value) cut-off of ≥ 0.6 or ≤ - 0.6 as per paper instructions
+Evaluated differential expression data using an adjusted p-value cut-off of P ≤ 0.05 and a signal intensity ratio (M-value) cut-off of ≥ 0.6 or ≤ - 0.6 as per paper instructions
 ```{r}
 sig <- ds_res[ which(ds_res$padj <= 0.05 & (ds_res$log2FoldChange <= -0.6 | ds_res$log2FoldChange >= 0.6)), ]
 ```
-##Ordered de_res based on adjusted p-value and M-value
+Ordered de_res based on adjusted p-value and M-value
 ```{r}
 ds_res_ordered <- ds_res_df[order(ds_res_df$padj, -abs(ds_res_df$`M-value`)), ]
 View(ds_res_ordered)
 
-##Renamed columns to match their table
-ds_res_ordered <- ds_res_ordered%>%
-  rename(
+# Renamed columns to match their table
+ds_res_ordered <- ds_res_ordered %>%
+  as.data.frame() %>%
+  dplyr::rename(
     `Base mean` = baseMean,
-    `Wald statistic`= stat,
+    `Wald statistic` = stat,
     `P-value` = pvalue,
     `Adjusted P-value` = padj
   )
 
 write.csv(ds_res_ordered, file = "~/Desktop/applied_bioinfo_git/AGXX-_rna_seq_project-/results/differential_expression_results/deseq2_results.csv", row.names = TRUE)
 ```
-##Classification of genes into regulons 
-```{r}
 
-##Imported gene annotations from reference genome 
-gene_annotations_CP000730<- read_tsv(here("reference_genome", "CP000730.gff"), comment = "#", col_names = FALSE, show_col_types = FALSE) %>%
-  filter(X3 == "CDS") %>%
+## Classification of genes into regulons 
+### Gene and function annotation 
+Inspected structure of CP000730.gff file for correct extraction of gene symbols and function annotations of genes obtained from differential expression analysis 
+```{bash}
+# Inspect first 100 lines of CP000730.gff file 
+head -n 100 ../reference_genome/CP000730.gff
+
+# Inspect columns in CP000730.gff file 
+grep -v "^#" ../reference_genome/CP000730.gff | head -n 1 | tr '\t' '\n' | nl
+
+# Inspect unique values in each column except 4, 5 and 9 
+for i in 1 2 3 6 7 8; do
+  echo "==Column $i=="
+  grep -v "^#" ../reference_genome/CP000730.gff | cut -f$i | sort -u
+done 
+
+# Inspect column 9 
+echo -e "\n==Column 9 Tags=="
+grep -v "^#" ../reference_genome/CP000730.gff | cut -f9 | tr ';' '\n' | cut -d'=' -f1 | sort | uniq -c | sort -nr
+
+# Inspect one example from column 9 
+echo -e "\n==Column 9 Example=="
+grep -v "^#" ../reference_genome/CP000730.gff | cut -f9 | tr ';' '\n' | sort -u -t'=' -k1,1
+
+
+```
+**Findings:** Nine columns in CP000730.gff file where column 3 contains feature types and column 9 contains attributes 
+
+Extracted gene symbols and function annotations
+```{r}
+# Read CP000730_gff file into R; exclude metadata headers, and assign temporary column names (X1-X9)
+CP000730_gff <- read_tsv(here("reference_genome", "CP000730.gff"), comment = "#", col_names = FALSE, show_col_types = FALSE)
+View(CP000730_gff)
+
+# Create table with gene symbols and function annotations for protein-coding regions in reference genome 
+CP000730_gene_annotations <- CP000730_gff %>%
+  filter (X3 == "CDS") %>%
+  # Extract locus tags, gene symbols and functions from column 9 
   mutate(
     `USA300-numbers` = str_extract(X9, "(?<=locus_tag=)[^;]+"),
-    `Gene symbol`    = coalesce(str_extract(X9, "(?<=gene=)[^;]+"), `USA300-numbers`),
-    Function   = str_extract(X9, "(?<=product=)[^;]+")
+    `Gene symbol` = coalesce(str_extract(X9, "(?<=gene=)[^;]+"), `USA300-numbers`),
+    Function = str_extract(X9, "(?<=product=)[^;]+")
   ) %>%
   select(`USA300-numbers`, `Gene symbol`, Function) %>%
   distinct(`USA300-numbers`, .keep_all = TRUE)
 
-View(gene_annotations_CP000730)
+View(CP000730_gene_annotations)
+```
 
+Checked gene annotations for missing values 
+```{r}
+# Check for any missing values 
+colSums(is.na(CP000730_gene_annotations))
+```
+**Findings:** No missing gene annotations 
 
-##Imported orthologue table and gene specific info tables from AureoWiki  
-ortho_table <- read_excel(here("data", "gene_information", "orthologue_table.xlsx"))
-View(ortho_table)
+### Operon and regulon annotation
+Classified genes into operons and regulons based on RegPrecise database and previous studies (Mäder et al., 2016) as per paper instructions 
 
-gene_specific_info<- read_excel(here("data", "gene_information", "gene_specific_info.xlsx"))
-View(gene_specific_info)
+### RegPrecise 
+Inspected structure and values in regprecise_operons_regulons.txt for correct organisation of table with RegPrecise operons and regulons. The file contains regulons and operons from the reference strain Staphylococcus aureus subsp. aureus N315. The file was derived from the RegPrecise database (v3.2). 
+```{r}
+# Read regprecise_operons_regulons.txt into R
+regprecise_operons_regulons <- read_lines(here("data", "gene_information", "regprecise_operons_regulons.txt"))
 
-library(dplyr)
-library(tibble)
+# Inspect top 50 lines in regprecise_operons_regulons.txt
+writeLines(head(regprecise_operons_regulons, 50))
 
-##Master_table containing aureowiki gene_specific_info and differential expression results 
-Master_table <- as.data.frame(ds_res_ordered) %>%
-  rownames_to_column(var = "USA300-numbers") %>%
-  # joined ortho_table containing USA300-numbers and COL-numbers to Master_table 
+# Inspect rows beginning with "#"
+regprecise_operons_regulons[startsWith(regprecise_operons_regulons, "#")]
+```
+**Findings:** Lines beginning with # list type of regulon, regulon name and N315 locus tag of the regulator gene. Underneath each regulon are blocks of operons containing a RegPrecise ID, locus tag name and gene symbol. Two types of regulons were found: transcription factor (`TF`) and RNA regulons (`RNA`).
+
+Checked for errors in gene rows of regprecise_operons_regulons.txt
+```{r}
+# Extract gene rows and split into three columns  
+gene_rows <- regprecise_operons_regulons[!startsWith(regprecise_operons_regulons, "#") & regprecise_operons_regulons != ""]
+cols <- str_split_fixed(gene_rows, "\t", 3)
+
+# Check whether each gene row has a numeric RegPrecise ID
+gene_rows[is.na(as.numeric(cols[, 1]))]
+
+# Checks whether each gene row has an "SA.." locus tag
+gene_rows[!startsWith(cols[, 2], "SA")]
+
+# Check error has been fixed 
+str_subset(regprecise_operons_regulons, "103300")
+
+## Checks whether each gene row has a gene symbol 
+gene_rows[cols[, 3] == ""]
+```
+**Findings:** For one gene row (`103300\tefb\tSA1003`), the gene symbol was in column 2 and the locus tag was in column 3.
+
+Swapped positions of gene symbol and locus tag for gene row with error
+```{r}
+regprecise_operons_regulons <- str_replace(
+  regprecise_operons_regulons,
+  "103300\tefb\tSA1003",
+  "103300\tSA1003\tefb")
+```
+
+Converted regprecise_operons_regulons into dataframe and organised it 
+```{r}
+regprecise_operons_regulons <- data.frame(raw_text = regprecise_operons_regulons) %>%
+  # Extract TF regulon names, flag RNA regulons for removal, and assign blocks with operon ids
+  mutate(
+    Regulon = case_when(
+      startsWith(raw_text, "# TF - ")  ~ str_remove(raw_text, "# TF - "),
+      startsWith(raw_text, "# RNA - ") ~ "REMOVE",
+      TRUE                             ~ NA_character_),
+    Regulon      = str_remove(Regulon, ": .*"),
+    operon_block = consecutive_id(raw_text == "" | startsWith(raw_text, "#"))) %>%
+  fill(Regulon) %>%
+  filter(!startsWith(raw_text, "#"), raw_text != "", Regulon != "REMOVE") %>%
+  # Group N315 locus tags into operons by block ID
+  separate_wider_delim(raw_text, delim = "\t", names = c("RegPrecise_ID", "N315", "Gene symbol"))%>%
+  mutate(
+    Operon = paste(N315, collapse = ", "),
+    .by    = operon_block
+  ) %>%
+  select(N315, Operon, Regulon)
+```
+
+Mapped `N315` locus tags in the N315 column of the regprecise_operons_regulons datraframe to `USA300_TCH1516` locus tags and converted the `Operon` column to `COL` locus tags using orthologue mapping
+```{r}
+regprecise_operons_regulons_usa300 <- regprecise_operons_regulons %>%
   left_join(
     ortho_table %>%
-      select(`USA300-numbers` = USA300_TCH1516, `COL-numbers` = COL) %>%
-      filter(!is.na(`USA300-numbers`)) %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  # joined gene_specific_info table containing gene, operon, regulon and function information to Master_table
-  left_join(
-    gene_specific_info %>%
-      filter(!is.na(`locus tag`)) %>%
-      distinct(`locus tag`, .keep_all = TRUE),
-    by = c("COL-numbers" = "locus tag"),
-    na_matches = "never"
-  ) %>%
-  #  positioned gene_specific_info to left 
-  relocate(
-    `COL-numbers`,
-    all_of(setdiff(colnames(gene_specific_info), "locus tag")),
-    .after = "USA300-numbers"
+      filter(!is.na(N315), !is.na(USA300_TCH1516)) %>%
+      distinct(N315, USA300_TCH1516, .keep_all = TRUE) %>%
+      select(N315, USA300_TCH1516, COL),
+      by = "N315"
+      ) %>%
+      # Remove rows containing NA in USA300_TCH1516 column, alter Operon column to include COL locus        tags and choose distinct USA300_TCH1516-regulon pairs
+      filter(!is.na(USA300_TCH1516)) %>%
+      mutate(Operon = paste(na.omit(COL), collapse = ", "), .by = c(Operon, Regulon)) %>%
+      distinct(USA300_TCH1516, Regulon, .keep_all = TRUE) %>%
+      select(USA300_TCH1516, Operon, Regulon)
+
+```
+
+Extracted unmapped N315 locus tags
+```{r}
+unmapped_regprecise_operons_regulons <- regprecise_operons_regulons %>%
+  anti_join(
+    ortho_table %>%
+      filter(!is.na(N315), !is.na(USA300_TCH1516)),
+    by = "N315"
   )
+View(unmapped_regprecise_operons_regulons)
+nrow(unmapped_regprecise_operons_regulons)
+```
 
-View(Master_table)
+Checked counts for mapped, unmapped and total and checked whether combined counts of mapped and unmapped rows equals to row count in regprecise_operons_regulons to to verify that no rows were lost or duplicated during mapping
+```{r}
+c(mapped   = nrow(regprecise_operons_regulons_usa300),
+  unmapped = nrow(unmapped_regprecise_operons_regulons),
+  total    = nrow(regprecise_operons_regulons))
 
-##Renamed master table columns to match naming format used in paper
-Master_table <- Master_table %>%
-  rename(
-    `Gene symbol` = `pan gene symbol`, # Or whichever symbol column you want as primary
-    Operon        = operon,
-    Regulon       = regulator,
-    Function      = product,
-  )
-
-##Imported their table 1 supplementary data for comparison 
-agxx_table1_supp <- read_excel(here("data", "agxx_study_data", "AGXX_table_s1.xlsx"), col_names = TRUE)
-colnames(agxx_table1_supp) <- as.character(unlist(agxx_table1_supp[1, ]))
-agxx_table1_supp <- agxx_table1_supp[-1, ]
-View(agxx_table1_supp)
+nrow(regprecise_operons_regulons_usa300) + nrow(unmapped_regprecise_operons_regulons) == nrow(regprecise_operons_regulons)
+```
+**Findings:** Total was 668 instead of 667 indicating that one regprecise_operons_regulons contains 1 duplicated gene row. 
 
 
-##Comparison to their table 1 supplementary data and modifications where necessary 
-
-##SACOL column 
-##SACOL differences before
-sacol_diff_before <- Master_table %>%
-  left_join(
-    distinct(agxx_table1_supp, `USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, COL_AGXX = `COL-numbers`),
-    by = "USA300-numbers"
-  ) %>%
-  select(`USA300-numbers`, COL_mine = `COL-numbers`, COL_AGXX) %>%
-  filter(is.na(COL_mine) != is.na(COL_AGXX) | COL_mine != COL_AGXX)
-
-View(sacol_diff_before)
-
-##Check what the SACOL differences are
-sacol_diff_before %>%
-  count(COL_mine, COL_AGXX, sort = TRUE) %>%
+Checks the duplicated N315-usa300 pair
+```{r}
+regprecise_operons_regulons %>%
+  inner_join(ortho_table, by = "N315") %>%
+  filter(!is.na(USA300_TCH1516)) %>%
+  filter(n() > 1, .by = c(USA300_TCH1516, Regulon)) %>%
+  select(N315, USA300_TCH1516, Operon, Regulon) %>%
   View()
-
-## Replace NAs in SACOL column with - to match study data 
-Master_table <- Master_table %>%
-  distinct(`USA300-numbers`, .keep_all = TRUE) %>%
-  mutate(`COL-numbers` = tidyr::replace_na(`COL-numbers`, "-"))
-
-View(Master_table)
-
-## SACOL differences after 
-sacol_diff_after <- Master_table %>%
-  left_join(
-    distinct(agxx_table1_supp, `USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, COL_AGXX = `COL-numbers`),
-    by = "USA300-numbers"
-  ) %>%
-  select(`USA300-numbers`, COL_mine = `COL-numbers`, COL_AGXX) %>%
-  filter(is.na(COL_mine) != is.na(COL_AGXX) | COL_mine != COL_AGXX)
-
-View(sacol_diff_after)
+```
 
 
-##Gene symbol column 
-##Gene symbol differences before 
-gene_diff_before <- Master_table %>%
-  left_join(
-    distinct(agxx_table1_supp, `USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, Gene_symbol_AGXX = `Gene symbol`),
-    by = "USA300-numbers"
-  ) %>%
-  select(`USA300-numbers`, Gene_symbol_mine = `Gene symbol`, synonym, Gene_symbol_AGXX) %>%
-  filter(is.na(Gene_symbol_mine) != is.na(Gene_symbol_AGXX) | Gene_symbol_mine != Gene_symbol_AGXX)
+### Mäder et al., 2016
+Inspected values in mader_operons_sigb.xlsx for correct organisation of mader_operons_sigb table. mader_operons_sigb.xlsx is supplementary table 5 from Mäder et al., 2016 paper which contains information on Sigma factor promoters and their associated genes in S. aureus. 
+```{r}
+##Read mader_operons_sigb into R
+mader_operons_sigb <- read_excel(here("data", "gene_information", "mader_operons_sigb.xlsx"), skip = 1)
+View(mader_operons_sigb)
 
-View(gene_diff_before)
+##Select Locustags.TUshort  and Sig
+mader_operons_sigb <- mader_operons_sigb %>%
+  select(Locustags.TUshort, Sig)
+View(mader_operons_sigb)
 
-##Check what the gene symbol differences are 
-gene_diff_before %>%
-  count(Gene_symbol_mine, synonym, Gene_symbol_AGXX, sort = TRUE) %>%
+##Inspect unique values in Sig column and missing data in the selected columns
+unique(mader_operons_sigb$Sig)
+colSums(is.na(mader_operons_sigb))
+
+##Inspect rows where Locustags.TUshort is NA
+mader_operons_sigb %>%
+  filter(is.na(Locustags.TUshort)) %>%
   View()
+```
+**Findings:** Four types of values were found in Sig including SigA, SigB, NM and ?. 220 entries in Locustags.TUshort were labelled as NA. 
 
-##Filled gene symbol column in Master_table with synonym from Master_table and gene symbol annotations from reference genome where necessary 
-Master_table <- Master_table %>%
-  left_join(
-    # joined gene symbol annotations from reference genome to Master_table 
-    gene_annotations_CP000730 %>% 
-      distinct(`USA300-numbers`, .keep_all = TRUE) %>% 
-      select(`USA300-numbers`, Gene_CP = `Gene symbol`),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  left_join(
-    # joined agxx_table1_supp data to Master_table 
-    agxx_table1_supp %>% 
-      distinct(`USA300-numbers`, .keep_all = TRUE) %>% 
-      select(`USA300-numbers`, Gene_AGXX = `Gene symbol`),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
+Organised mader_operons_sigb to show NCTC8325 locus tags, operons and SigB regulons 
+```{r}
+mader_operons_sigb <- mader_operons_sigb %>%
+  # Keep SigB but leave other values in Sig column as blank as only SigB represents a stress-specific   regulon      (SigA is a housekeeping sigma factor, whilst NM and ? are unassigned)
   mutate(
-    # Checks if gene symbol from the reference genome, or gene symbol synonym from Master_table matches the AGXX gene symbol and replaces current one where necessary
-    # If no gene symbol, USA300 identifier is used as gene symbol 
-    `Gene symbol` = na_if(`Gene symbol`, "-"),
-    synonym       = na_if(synonym, "-"),
-    Gene_CP       = na_if(Gene_CP, `USA300-numbers`),
-    `Gene symbol` = case_when(
-      !is.na(`Gene symbol`) & `Gene symbol` == Gene_AGXX ~ `Gene symbol`,
-      !is.na(Gene_CP) & Gene_CP == Gene_AGXX             ~ Gene_CP,
-      !is.na(synonym) & synonym == Gene_AGXX             ~ synonym,
-      TRUE                                               ~ coalesce(`Gene symbol`, Gene_CP, synonym, `USA300-numbers`)
-    )
-  ) %>%
-  select(-Gene_CP, -Gene_AGXX)
+    Regulon  = if_else(Sig == "SigB", "SigB", "", missing = ""),
+    NCTC8325 = Locustags.TUshort)%>%
+  # Split locus tags into individual gene rows and keep rows containing SAOUHSC_ only
+  separate_longer_delim(NCTC8325, delim = ", ") %>%
+  filter(!is.na(NCTC8325), startsWith(NCTC8325, "SAOUHSC_"))%>%
+  # Alter Operon column to include correct NCTC8325 locus tags
+  mutate(Operon = paste(NCTC8325, collapse = ", "), .by = c(Locustags.TUshort,Regulon)) %>%
+  select(NCTC8325, Operon, Regulon) %>%
+  # Arrange table so SigB and longest operon are at top so duplicate genes at bottom are removed
+  arrange(desc(Regulon), desc(nchar(Operon))) %>%
+  distinct(NCTC8325, .keep_all = TRUE) %>%
+  arrange(NCTC8325)
 
+View(mader_operons_sigb)
+```
 
-View(Master_table)
-
-
-##Gene symbol differences after 
-gene_diff_after <- Master_table %>%
+Mapped `NCTC8325` locus tags in the NCTC8325 column of the mader_operons_sigb table to `USA300_TCH1516` locus tags and converted the `Operon` column to `COL` locus tags using orthologue mapping
+```{r}
+mader_operons_sigb_usa300 <- mader_operons_sigb %>%
   left_join(
-    agxx_table1_supp %>% select(`USA300-numbers`, Gene_AGXX = `Gene symbol`),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  select(`USA300-numbers`, Gene_mine = `Gene symbol`, Gene_AGXX) %>%
-  filter(
-    is.na(Gene_mine) != is.na(Gene_AGXX) |
-    Gene_mine != Gene_AGXX
+    ortho_table %>%
+      # Keep distinct NCTC8325-USA300_TCH1516 pairs which do not contain NA 
+      filter(!is.na(NCTC8325), !is.na(USA300_TCH1516)) %>%
+      distinct(NCTC8325, USA300_TCH1516, .keep_all = TRUE) %>%
+      select(NCTC8325, USA300_TCH1516, COL),
+      by = "NCTC8325") %>%
+      # Drop unmapped NCTC8325 genes and deduplicate USA300 IDs
+      filter(!is.na(USA300_TCH1516)) %>%
+      distinct(USA300_TCH1516, .keep_all = TRUE) %>%
+      # Alter Operon column to include COL locus tags 
+      mutate(Operon = paste(na.omit(COL), collapse = ", "), .by = c(Operon, Regulon)) %>%
+      select(USA300_TCH1516, Operon, Regulon)
+
+View(mader_operons_sigb_usa300)
+```
+
+Extracted unmapped NCTC8325 locus tags
+```{r}
+unmapped_mader_operons_sigb<- mader_operons_sigb %>%
+  anti_join(
+    ortho_table %>%
+      filter(!is.na(NCTC8325), !is.na(USA300_TCH1516)),
+    by = "NCTC8325"
   )
+View(unmapped_mader_operons_sigb)
+nrow(unmapped_mader_operons_sigb)
+```
 
-View(gene_diff_after)
+Checked counts for mapped, unmapped and total and checked whether combined counts of mapped and unmapped rows equals to row count in mader_operons_sigb to to verify that no rows were lost or duplicated during mapping
+```{r}
+c(mapped   = nrow(mader_operons_sigb_usa300),
+  unmapped = nrow(unmapped_mader_operons_sigb),
+  total    = nrow(mader_operons_sigb))
 
+nrow(mader_operons_sigb_usa300) + nrow(unmapped_mader_operons_sigb) == nrow(mader_operons_sigb)
+```
+**Findings:** Total matched sum of mader_operons_sigb_usa300 and unmapped_mader_operons_sigb
 
-##Operon differences
-##Operon differences before 
-operon_diff_before <- Master_table %>%
-  left_join(
-    distinct(agxx_table1_supp, `USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, Operon_AGXX = Operon),
-    by = "USA300-numbers"
-  ) %>%
-  select(`USA300-numbers`, Operon_mine = Operon, Operon_AGXX) %>%
-  filter(is.na(Operon_mine) != is.na(Operon_AGXX) | Operon_mine != Operon_AGXX)
-
-View(operon_diff_before)
-
-##Check what the operon differences are 
-operon_diff_before %>%
-  count(Operon_mine, Operon_AGXX, sort = TRUE) %>%
-  View()
-
-##Most common operon differences 
-operon_diff_before %>%
-  count(Operon_mine, sort = TRUE) %>%
-  View("Most_common_operon_diff")
-
-##Operons cleaned to follow format in agxx_table1_supp data
-Master_table <- Master_table %>%
-  mutate(
-    Operon = case_when(
-      Operon == "no polycistronic organisation predicted" ~ ifelse(grepl("^USA300HOU_", `Gene symbol`), `COL-numbers`, `Gene symbol`),
-      grepl("^SACOL", Operon) ~ Operon %>%
-        str_remove(" \\(MicrobesOnline\\)") %>%
-        str_replace_all(" [><] ", " ") %>%
-        str_replace_all(
-          setNames(
-            ifelse(grepl("^USA300HOU_", `Gene symbol`), `COL-numbers`, `Gene symbol`),
-            `COL-numbers`
-          )[!is.na(`COL-numbers`) & `COL-numbers` != "-"]
-        ),
-      is.na(Operon) ~ "-",
-      TRUE ~ Operon
-    )
-  )
-
-View(Master_table)
-
-
-##Operon differences after 
-operon_diff_after <- Master_table %>%
-  left_join(
-    agxx_table1_supp %>%
-      select(`USA300-numbers`, Operon_AGXX = Operon) %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  select(`USA300-numbers`, Operon_mine = Operon, Operon_AGXX) %>%
-  filter(
-    is.na(Operon_mine) != is.na(Operon_AGXX) |
-    Operon_mine != Operon_AGXX
-  )
-
-View(operon_diff_after)
-
-## Regulon differences
-## Regulon differences before
-regulon_diff_before <- Master_table %>%
-  left_join(
-    agxx_table1_supp %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, Regulon_AGXX = Regulon),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  select(`USA300-numbers`, Regulon_mine = Regulon, Regulon_AGXX) %>%
-  filter(
-    is.na(Regulon_mine) != is.na(Regulon_AGXX) |
-    Regulon_mine != Regulon_AGXX
-  )
-
-## Check what the regulon differences are 
-regulon_diff_before %>%
-  count(Regulon_mine, Regulon_AGXX, sort = TRUE) %>%
-  View()
-
-##Imported regulons referenced in Mader et al., 2016 paper
-mader_regulons <- bind_rows(
-  read_excel(here("data", "gene_information", "mader_regulons_table.xlsx"), sheet = 1, skip = 1),
-  read_excel(here("data", "gene_information", "mader_regulons_table.xlsx"), sheet = 2, skip = 1)
-)
-
+Inspected values in mader_regulons_table.xlsx to correct for potential issues before rearranging table.  mader_regulons_table.xlsx corresponds to supplementary table 9 from Mäder et al., 2016 paper. It contains information on transcription factor regulons of known and newly identified target genes. 
+```{r}
+# Read mader_regulons into R
+mader_regulons <- read_excel(here("data", "gene_information", "mader_regulons_table.xlsx"), skip = 1) 
 View(mader_regulons)
 
+# Select and rename transcription factor column and target gene locus
+mader_regulons <- mader_regulons %>%
+  select(
+    Regulon  = `transcription factor`,
+    NCTC8325 = `target gene locus`
+  )%>%
+  distinct()
 
-##Created table combining Mader's regulons with corresponding USA300 id using orthologue mapping 
-mader_table <- mader_regulons %>%
-  inner_join(
-    ortho_table %>% select(NCTC8325, USA300_TCH1516),
-    by = c("target gene locus" = "NCTC8325"),
-    na_matches = "never"
+# Check unique values in transcription factor column and missing data in the selected columns
+unique(mader_regulons$Regulon)
+colSums(is.na(mader_regulons))
+
+```
+**Findings:** No NA values 
+
+Mapped `NCTC8325` locus tags in the NCTC8325 column of the mader_regulons table to `USA300_TCH1516` locus tags  using orthologue mapping
+```{r}
+mader_regulons_usa300 <- mader_regulons %>%
+  left_join(
+    ortho_table %>%
+      # Keep distinct NCTC8325-USA300_TCH1516 pairs which do not contain NA 
+      filter(!is.na(NCTC8325), !is.na(USA300_TCH1516)) %>%
+      distinct(NCTC8325, USA300_TCH1516),
+    by = "NCTC8325"
   ) %>%
-  filter(!is.na(USA300_TCH1516), !is.na(`transcription factor`)) %>%
-  group_by(`USA300-numbers` = USA300_TCH1516) %>%
+  # Drop unmapped NCTC8325 genes and keep unique USA300 gene-regulon pairs
+  filter(!is.na(USA300_TCH1516)) %>%
+  distinct(USA300_TCH1516, Regulon)
+
+```
+
+Extracted unmapped NCTC8325 locus tags
+```{r}
+# Genes from mader_regulons that could not be matched to USA300_TCH1516 
+unmapped_mader_regulons <- mader_regulons %>%
+  anti_join(
+    ortho_table %>%
+      filter(!is.na(NCTC8325), !is.na(USA300_TCH1516)),
+    by = "NCTC8325"
+  )
+View(unmapped_mader_regulons)
+nrow(unmapped_mader_regulons)
+```
+
+Checked counts for mapped, unmapped and total and checked whether combined counts of mapped and unmapped rows equals to row count in mader_regulons to to verify that no rows were lost or duplicated during mapping
+```{r}
+c(mapped   = nrow(mader_regulons_usa300),
+  unmapped = nrow(unmapped_mader_regulons),
+  total    = nrow(mader_regulons))
+
+nrow(mader_regulons_usa300) + nrow(unmapped_mader_regulons) == nrow(mader_regulons)
+```
+**Findings:** Total matched sum of mader_regulons_usa300 and unmapped_mader_regulons
+
+### Joined Mäder regulons and operons from different sources 
+```{r}
+
+mader_operons_regulons <- bind_rows(mader_operons_sigb_usa300, mader_regulons_usa300) %>%
+  mutate(
+    # Convert blank values into NA 
+    Operon  = na_if(Operon, ""),
+    Regulon = na_if(Regulon, "")
+  ) %>%
   summarise(
-    SAOUHSC       = first(`target gene locus`),
-    Regulon_Mader = paste(unique(`transcription factor`), collapse = "; "),
-    .groups       = "drop"
+    # Select first operon without NA and combines unique regulons for each USA300_TCH1516 id 
+    Operon  = na.omit(Operon)[1],
+    Regulon = paste(sort(unique(na.omit(Regulon))), collapse = ", "),
+    .by     = USA300_TCH1516
   )
 
-View(mader_table)
+View(mader_operons_regulons)
 
+```
 
-##RegPrecise regulons from downloadable N315 strain 
-##Cleaned regPrecise_regulons table
-regPrecise_regulons <- tibble(raw = readLines(here("data", "gene_information", "N315_regulons.txt"))) %>%
-  filter(trimws(raw) != "") %>%
-  mutate(
-    Regulon = ifelse(
-      grepl("^# TF - ", raw),
-      str_trim(str_remove(str_extract(raw, "(?<=^# TF - )[^:]+"), ":$")),
-      NA_character_
-    )
-  ) %>%
-  fill(Regulon, .direction = "down") %>%
-  filter(!grepl("^#", raw)) %>%
-  separate(raw, into = c("RegPrecise_ID", "N315", "Gene"), sep = "\t", fill = "right") %>%
-  filter(!is.na(N315), N315 != "")
+Compared RegPrecise and Mäder operons in mader_operons_regulons and organised it for smooth joining of operons later
+```{r}
+mader_vs_regprecise_operons <- full_join(
+  mader_operons_regulons %>%
+    # Select USA300_TCH1516 ids and operons from mader_operons_regulons
+    select(USA300_TCH1516, Operon_Mader = Operon),
+    regprecise_operons_regulons_usa300 %>%
+    # Select USA300_TCH1516 ids and operons from regprecise_operons_regulons_usa300
+    select(USA300_TCH1516, Operon_RegPrecise = Operon) %>%
+    # Convert blank values to NA for consistency and remove duplicate USA300_TCH1516-operon pairs
+    mutate(Operon_RegPrecise = na_if(Operon_RegPrecise, "")) %>%
+    distinct(USA300_TCH1516, .keep_all = TRUE), by = "USA300_TCH1516")
 
-View(regPrecise_regulons)
+View(mader_vs_regprecise_operons)
+```
 
-##Created table combining regPrecise_regulons with corresponding USA300 id using orthologue mapping 
-regPrecise_table <- regPrecise_regulons %>%
-  inner_join(
-    ortho_table %>% select(N315, USA300_TCH1516),
-    by = "N315",
-    na_matches = "never"
-  ) %>%
-  filter(!is.na(USA300_TCH1516), !is.na(Regulon)) %>%
-  group_by(`USA300-numbers` = USA300_TCH1516) %>%
+Combined RegPrecise and Mäder operons into operons table 
+```{r}
+operons <- mader_vs_regprecise_operons %>%
+  # Creates Operon column where value in Operon_Mader is selected first and if NA, value in Operon_RegPrecise is     used
+  # Mader used over RegPrecise as Mader contains predominantly experimental values whereas RegPrecise contains       predicted, computational values 
+  mutate(Operon = coalesce(Operon_Mader, Operon_RegPrecise)) %>%
+  left_join(
+    ortho_table %>%
+      # Filter out rows missing USA300_TCH1516 or COL, keep one COL ortholog per USA300_TCH1516 gene, and select         both columns
+      filter(!is.na(USA300_TCH1516), !is.na(COL)) %>%
+      distinct(USA300_TCH1516, .keep_all = TRUE) %>%
+      select(USA300_TCH1516, COL),by = "USA300_TCH1516") %>%
+  select(`USA300-numbers` = USA300_TCH1516, `COL-numbers` = COL, Operon)
+
+View(operons)
+```
+
+Compared RegPrecise and Mäder regulons in mader_operons_regulons and organised it for smooth joining of regulons later
+```{r}
+mader_vs_regprecise_regulons <- full_join(
+  mader_operons_regulons %>%
+    # Select USA300_TCH1516 ids and regulons from mader_operons_regulons
+    select(USA300_TCH1516, Regulon_Mader = Regulon),
+    regprecise_operons_regulons_usa300 %>%
+    # Selects USA300_TCH1516 ids and operons from regprecise_operons_regulons_usa300
+    summarise(
+      # RegPrecise regulons combined, where necessary, and ordered alphabetically for each corresponding                 USA300_TCH1516 id 
+      Regulon_RegPrecise = paste(sort(unique(Regulon)), collapse = ", "),
+      .by = USA300_TCH1516),by = "USA300_TCH1516") %>%
+    # Convert empty strings to NA in both regulon columns for consistent missing-value handling
+    mutate(
+      Regulon_Mader      = na_if(Regulon_Mader, ""),
+      Regulon_RegPrecise = na_if(Regulon_RegPrecise, "")) 
+
+View(mader_vs_regprecise_regulons)
+```
+
+Combined RegPrecise and Mäder regulons into regulons table 
+```{r}
+regulons <- bind_rows(mader_operons_regulons, regprecise_operons_regulons_usa300) %>%
+  # Combine regulons from both tables, remove NAs and duplicates, and sort alphabetically per USA300_TCH1516 ID
   summarise(
-    N315       = first(N315),
-    Regulon_RP = paste(unique(Regulon), collapse = "; "),
-    .groups    = "drop"
-  )
+    Regulon = paste(sort(unique(na.omit(na_if(Regulon, "")))), collapse = ", "),
+    .by = USA300_TCH1516
+  ) %>%
+  # Blank values turned into NA
+  mutate(Regulon = na_if(Regulon, "")) %>%
+  left_join(
+    ortho_table %>%
+      # Filter out rows missing USA300_TCH1516 or COL, keep one COL ortholog per USA300_TCH1516 gene, and select         both columns
+      filter(!is.na(USA300_TCH1516), !is.na(COL)) %>%
+      distinct(USA300_TCH1516, .keep_all = TRUE) %>%
+      select(USA300_TCH1516, COL),
+    by = "USA300_TCH1516"
+  ) %>%
+  select(`USA300-numbers` = USA300_TCH1516, `COL-numbers` = COL, Regulon)
 
-View(regprecise_table)
+View(regulons)
+```
 
-##Filled regulon column with regulons from mader_table and regulon from N315 strain from RegPrecise database where necessary 
-Master_table <- Master_table %>%
-  distinct(`USA300-numbers`, .keep_all = TRUE) %>%
+### Converted SACOL ids to gene symbols where possible for operon column
+```{r}
+sacol_to_symbol <- CP000730_gene_annotations  %>%
+  inner_join(operons, by = "USA300-numbers") %>%
+  filter(!is.na(`COL-numbers`), !is.na(`Gene symbol`), !startsWith(`Gene symbol`, "USA300HOU_")) %>%
+  distinct(`COL-numbers`, .keep_all = TRUE) %>%
+  with(setNames(`Gene symbol`, paste0("\\b", `COL-numbers`, "\\b")))
+```
+
+### Combine gene annotations to ds_res_ordered (differential expression analysis results)
+```{r}
+ds_res_annotated <- as.data.frame(ds_res_ordered) %>%
+  rownames_to_column("USA300-numbers") %>%
+  # Join gene symbols and functions from gene_annotations_CP000730 to ds_res_annotated
   left_join(
-    ## joined mader_table to Master_table 
-    mader_table %>% distinct(`USA300-numbers`, .keep_all = TRUE) %>% select(`USA300-numbers`, Regulon_Mader),
-    by = "USA300-numbers",
-    na_matches = "never"
+    CP000730_gene_annotations %>% distinct(`USA300-numbers`, .keep_all = TRUE),
+    by = "USA300-numbers"
   ) %>%
   left_join(
-    ## joined regprecise_table to Master_table 
-    regprecise_table %>% distinct(`USA300-numbers`, .keep_all = TRUE) %>% select(`USA300-numbers`, Regulon_RP),
-    by = "USA300-numbers",
-    na_matches = "never"
+    ortho_table %>%
+      # Filter  out rows with NA values in USA300_TCH1516 and COL column, select distinct USA300-TCH516 ids and           select and rename USA300_TCH1516 and COL
+      filter(!is.na(USA300_TCH1516), !is.na(COL), COL != "") %>%
+      distinct(USA300_TCH1516, .keep_all = TRUE) %>%
+      select(`USA300-numbers` = USA300_TCH1516, `COL-numbers` = COL),
+    by = "USA300-numbers"
   ) %>%
-  left_join(
-    ## joined agxx_table1_supp to Master_table
-    agxx_table1_supp %>% distinct(`USA300-numbers`, .keep_all = TRUE) %>% select(`USA300-numbers`, Regulon_AGXX = Regulon),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
+  left_join(operons %>% select(`USA300-numbers`, Operon), by = "USA300-numbers") %>%
+  left_join(regulons %>% select(`USA300-numbers`, Regulon), by = "USA300-numbers") %>%
   mutate(
-    # translates regulon ids into format shown in agxx_table1_supp data 
-    Regulon = na_if(Regulon, "-"),
-    Regulon = str_remove_all(Regulon, " \\*1| \\(act\\)| \\(rep\\)"),
-    Regulon = str_replace_all(
-      Regulon,
-      setNames(
-        str_to_title(`Gene symbol`),
-        paste0("\\b", `COL-numbers`, "\\b")
-      )[!is.na(`COL-numbers`) & `COL-numbers` != "-" & !grepl("^USA300HOU_", `Gene symbol`)]
-    ),
-    Regulon = str_replace_all(Regulon, "\\b([A-Z][a-z]{2})([a-z])\\b", function(m) {
-      paste0(substr(m, 1, 3), toupper(substr(m, 4, 4)))
-    }),
+    # Convert SACOL IDs inside Operon column into gene symbols (keeping SACOL IDs for unannotated genes)
+    Operon = str_replace_all(Operon, sacol_to_symbol),
+    # Replace any blank strings or NAs across all annotation columns with "-"
+    across(
+      c(`USA300-numbers`, `COL-numbers`, `Gene symbol`, Function, Operon, Regulon),
+      ~ replace_na(na_if(trimws(as.character(.)), ""), "-"))) %>%
+  select(`USA300-numbers`, `COL-numbers`, `Gene symbol`, Function, Operon, Regulon, everything())
+```
 
-    # Standardises specific regulon across Master_table, Mader, and RegPrecise to match format in agxx_table1_supp_data 
-    Regulon       = str_replace_all(Regulon,       c("\\bGraR\\b" = "GraRS", "\\bSaeR\\b" = "SaeRS", "\\bVraR\\b" = "VraSR")),
-    Regulon_Mader = str_replace_all(Regulon_Mader, c("\\bGraR\\b" = "GraRS", "\\bSaeR\\b" = "SaeRS", "\\bVraR\\b" = "VraSR")),
-    Regulon_RP    = str_replace_all(Regulon_RP,    c("\\bGraR\\b" = "GraRS", "\\bSaeR\\b" = "SaeRS", "\\bVraR\\b" = "VraSR")),
+Check row count matches ds_res_ordered (no rows duplicated)
+```{r}
+## Check row count matches ds_res_ordered (no rows duplicated)
+nrow(ds_res_annotated) == nrow(ds_res_ordered)
+```
+**Findings:** rows match
 
-    # 
-    Regulon = case_when(
-      # if Regulon is NA, fills it from Mader_table or regPrecise_table using matching USA300 IDs (selecting the AGXX-matching regulon if multiple are listed); left as "-" if none exist
-      is.na(Regulon) & !is.na(Regulon_Mader) & !is.na(Regulon_AGXX) & Regulon_AGXX != "-" & str_detect(Regulon_Mader, fixed(Regulon_AGXX)) ~ Regulon_AGXX,
-      is.na(Regulon) & !is.na(Regulon_RP)    & !is.na(Regulon_AGXX) & Regulon_AGXX != "-" & str_detect(Regulon_RP,    fixed(Regulon_AGXX)) ~ Regulon_AGXX,
-      
-      is.na(Regulon) & !is.na(Regulon_Mader) ~ Regulon_Mader,
-      is.na(Regulon) & !is.na(Regulon_RP)    ~ Regulon_RP,
-      
-      TRUE ~ Regulon
-    ),
-    Regulon = coalesce(Regulon, "-")
-  ) %>%
-  select(-Regulon_Mader, -Regulon_RP, -Regulon_AGXX)
-
-
-##regulon differences after 
-regulon_diff_after <- Master_table %>%
-  left_join(
-    agxx_table1_supp %>%
-      select(`USA300-numbers`, Regulon_AGXX = Regulon) %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  select(`USA300-numbers`, Regulon_mine = Regulon, Regulon_AGXX) %>%
-  filter(
-    is.na(Regulon_mine) != is.na(Regulon_AGXX) |
-    Regulon_mine != Regulon_AGXX
-  )
-
-View(regulon_diff_after)
-
-##count regulon differences after 
-regulon_diff_after %>%
-  count(Regulon_mine, Regulon_AGXX, sort = TRUE) %>%
-  View()
-
-##check for regulons which are in aggx_table_1_supp but do not appear in Master_table 
-master_regs <- Master_table$Regulon %>%
-  str_split(";\\s*") %>%
-  unlist() %>%
-  str_trim() %>%
-  unique()
-
-agxx_regs <- agxx_table1_supp$Regulon %>%
-  str_split(";\\s*") %>%
-  unlist() %>%
-  str_trim() %>%
-  unique()
-
-setdiff(agxx_regs, master_regs)
-
-
-##Added regulons identified as important for interpretation of data
-Master_table <- Master_table %>%
-  mutate(
-    Regulon = case_when(
-      `USA300-numbers` %in% c("USA300HOU_0587", "USA300HOU_0588") ~ "HypR", ##obtained from Loi et al., 2018 paper 
-      `USA300-numbers` %in% c("USA300HOU_2567", "USA300HOU_2568") ~ "TetR", ##obtained from own paper 
-      `USA300-numbers` %in% c(
-        "USA300HOU_2511", "USA300HOU_2512",
-        "USA300HOU_2028",
-        "USA300HOU_0358", "USA300HOU_0359", "USA300HOU_0360"
-      ) ~ "QsrR", ## from Loi
-      TRUE ~ Regulon
-    ),
-
-    ## CsoR regulon based on presence of copA/copZ operon; based on Grossoehme et al., 2011 paper 
-    Regulon = if_else(
-      replace_na(
-        str_detect(Operon, regex("\\b(copA|copZ)\\b", ignore_case = TRUE)),
-        FALSE
-      ) &
-        !replace_na(str_detect(Regulon, "\\bCsoR\\b"), FALSE),
-      if_else(
-        is.na(Regulon) | Regulon == "-",
-        "CsoR",
-        paste(Regulon, "CsoR", sep = "; ")
-      ),
-      Regulon
-    ),
-
-    ## CidR regulon based on cidABC, lrgAB and alsSD operons; based on Chadhauri et al., 2016 paper
-    Regulon = if_else(
-      replace_na(
-        str_detect(
-          Operon,
-          regex("\\b(cidA|cidB|cidC|lrgA|lrgB|alsS|alsD)\\b",
-                ignore_case = TRUE)
-        ),
-        FALSE
-      ) &
-        !replace_na(str_detect(Regulon, "\\bCidR\\b"), FALSE),
-      if_else(
-        is.na(Regulon) | Regulon == "-",
-        "CidR",
-        paste(Regulon, "CidR", sep = "; ")
-      ),
-      Regulon
-    ),
-
-    ## Standardise PyrR annotation
-    Regulon = str_replace_all(
-      Regulon,
-      regex("\\bpyrR leader\\b", ignore_case = TRUE),
-      "PyrR"
-    )
-  )
-
-
-## regulon differences after adding a few regulons
-regulon_diff_after <- Master_table %>%
-  left_join(
-    agxx_table1_supp %>%
-      select(`USA300-numbers`, Regulon_AGXX = Regulon) %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  select(`USA300-numbers`, Regulon_mine = Regulon, Regulon_AGXX) %>%
-  filter(
-    is.na(Regulon_mine) != is.na(Regulon_AGXX) |
-    Regulon_mine != Regulon_AGXX
-  )
-
-View(regulon_diff_after)
-
-
-regulon_diff_after %>%
-  count(Regulon_mine, Regulon_AGXX, sort = TRUE) %>%
-  View()
-
-
-##Function differences 
-function_diff_before <- Master_table %>%
-  left_join(
-    agxx_table1_supp %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, Function_AGXX = Function),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  select(`USA300-numbers`, Function_mine = Function, Function_AGXX) %>%
-  filter(
-    is.na(Function_mine) != is.na(Function_AGXX) |
-    Function_mine != Function_AGXX
-  )
-
-View(function_diff_before)
-
-
-##Function differences 
-## Function differences before 
-function_diff_before %>%
-  count(Function_mine, Function_AGXX, sort = TRUE) %>%
-  View()
-
-
-##Filled Function column with function annotations from reference genome where necessary 
-Master_table <- Master_table %>%
-  left_join(
-    # joined gene_annotations_CP000730 which contains function information from reference genome 
-    gene_annotations_CP000730 %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, Function_CP = Function),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  left_join(
-    # joined agxx_table1_supp 
-    agxx_table1_supp %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, Function_AGXX = Function),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  mutate(
-    Function      = na_if(Function, "-"),
-    Function_CP   = na_if(Function_CP, "-"),
-    Function_AGXX = na_if(Function_AGXX, "-"),
-    
-    Function = case_when(
-      # function remains if matching agxx function name; function from reference genome added if matching function agxx; function that is hypothetical protein or NA is replaced by function in reference genome if function in reference genome exists for that USA300id 
-      !is.na(Function) & Function == Function_AGXX ~ Function,
-      
-      !is.na(Function_CP) & Function_CP == Function_AGXX ~ Function_CP,
-      
-      (is.na(Function) | Function == "hypothetical protein") &
-        !is.na(Function_CP) & Function_CP != "hypothetical protein" ~ Function_CP,
-      
-      TRUE ~ coalesce(Function, Function_CP)
-    )
-  ) %>%
-  select(-Function_CP, -Function_AGXX)
-
-View(Master_table)
-
-
-## Function differences after 
-function_diff_after <- Master_table %>%
-  left_join(
-    agxx_table1_supp %>%
-      distinct(`USA300-numbers`, .keep_all = TRUE) %>%
-      select(`USA300-numbers`, Function_AGXX = Function),
-    by = "USA300-numbers",
-    na_matches = "never"
-  ) %>%
-  select(`USA300-numbers`, Function_mine = Function, Function_AGXX) %>%
-  filter(
-    is.na(Function_mine) != is.na(Function_AGXX) |
-    Function_mine != Function_AGXX
-  )
-
-View(function_diff_after)
-
-
-
-deseq2_results_annotated <- Master_table %>%
-  select(-synonym)
-
-
+### Saved ds_res_annotated as deseq2_results_annotated.xlsx 
+```{r}
 library(writexl)
-
-write_xlsx(
-  deseq2_results_annotated,
-  here("results", "differential_expression_results", "deseq2_results_annotated.xlsx")
-)
-
-
+write_xlsx(ds_res_annotated, here("results", "differential_expression_results", "deseq2_results_annotated.xlsx"))
 ```
 
