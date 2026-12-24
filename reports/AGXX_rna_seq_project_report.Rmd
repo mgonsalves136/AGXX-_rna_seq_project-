@@ -4,7 +4,6 @@ output: html_document
 date: "2026-11-17"
 ---
 
-
 ## AGXX rna seq project report
 
 ## Downloading the fastq files
@@ -36,7 +35,7 @@ mkdir fastqc_results
 ##also added GFF annotation to see labels of the genome
 ##then downloaded it onto HPC
 ```{bash, eval=FALSE}
- wget https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/017/085/GCA_000017085.1_ASM1708v1/GCA_000017085.1_ASM1708v1_genomic.fna.gz
+wget https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/017/085/GCA_000017085.1_ASM1708v1/GCA_000017085.1_ASM1708v1_genomic.fna.gz
 wget https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/017/085/GCA_000017085.1_ASM1708v1/GCA_000017085.1_ASM1708v1_genomic.gff.gz
 
 ```
@@ -131,8 +130,6 @@ for f in results/*_mapping.log; do
 done
 ```
 #then pushed onto GitHub
-
-
 
 ## Made counts file for paired-end reads in BAM files
 ```{bash}
